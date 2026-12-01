@@ -3,6 +3,9 @@ name: ipados-27-discover
 # UniXNU profile names, and print the values board.toml still needs (kernelcache,
 # trust caches, disk space). It builds nothing and uploads only text logs.
 on:
+  push:
+    branches: [ipados-27-bringup]
+    paths: ["board.toml", ".github/workflows/ipados-27-discover.yml"]
   workflow_dispatch:
 permissions:
   contents: read
