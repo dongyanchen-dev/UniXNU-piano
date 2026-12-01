@@ -57,3 +57,24 @@ Status: **planning only.** Nothing here has been built or booted. The iPadOS 17.
 Still open for `board.toml`: `trust_cache_sha256` (still the 17.7.11 value `7416ca4f…`) and `root_match_volume_uuid`
 (still the 17.7.11 value `04769D26…`). Next: read BuildManifest to map the two trust caches to their roles, add `OS` to
 the fetch list, and read the root volume UUID from it.
+
+## Trust caches and root volume: what is known (2026-12-01)
+
+From the 27.0.1 (24A446) BuildManifest, read by HTTP range requests from the CDN (identity `0x8142` / `0x0C`, `j820ap`, Erase):
+
+| Manifest key | File | Notes |
+| --- | --- | --- |
+| `StaticTrustCache` | `Firmware/043-68950-668.dmg.aea.trustcache` | Static cache of the OS image `043-68950-668.dmg.aea` (`OS`). UniXNU's `extract-target-volume.py` uses this key name for the static cache. CI hash `dc3642e0…`. |
+| `Cryptex1,SystemTrustCache` | `Firmware/043-69086-713.dmg.aea.trustcache` | Cache of `Cryptex1,SystemOS` (`043-69086-713.dmg.aea`). CI hash `34d6186f…`. |
+| `RestoreTrustCache` | `Firmware/043-69915-784.dmg.trustcache` | Restore only, not used by the runtime path. |
+| `OS` | `043-68950-668.dmg.aea` | AEA-encrypted. Decrypting needs macOS `/usr/bin/aea` and the key from `ipsw fw aea --key` (see `decrypt_aea` in UniXNU's `ipsw.py`). Now in the fetch list. |
+
+**`trust_cache_sha256` is not the IPSW file's hash.** The board comment in UniXNU's docs says "Accepted trust cache bundle
+hashes". The payload step checks the hash of the trust bundle it puts in the payload (`payload.py`, `allowed = spec.get(...)`),
+which is built by the build, not copied from the IPSW. So the 27.0.1 value can only come from a payload build that reports
+it. The 17.7.11 value `7416ca4f…` stays in `board.toml` until then, and is known to be wrong for 27.0.1.
+
+**Root volume UUID** (`root_match_volume_uuid`): not yet read. It needs the decrypted `OS` image, so the discovery workflow
+now decrypts it on macOS (`/usr/bin/aea`), attaches it read-only, and prints every APFS volume's name, UUID and roles into
+the job summary. The value to use is the UUID of the volume the root mounts from; check it against the 17.7.11 layout
+(its UUID came from the `044-76040-038.dmg` volume).

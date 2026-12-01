@@ -1,7 +1,8 @@
 name: ipados-27-discover
 # Discovery run for the iPadOS 27.0.1 (24A446) line: fetch the template IPSW that the
-# UniXNU profile names, and print the values board.toml still needs (kernelcache,
-# trust caches, disk space). It builds nothing and uploads only text logs.
+# UniXNU profile names, print the values board.toml still needs (kernelcache, trust caches,
+# the root volume UUID), and build nothing. The root volume needs macOS (AEA decrypt), so
+# that step runs here. Uploads only text logs.
 on:
   push:
     branches: [ipados-27-bringup]
@@ -39,8 +40,31 @@ jobs:
       - name: values for board.toml
         working-directory: UniXNU
         run: |
-          find out/ipsw -maxdepth 3 -type f | head -50
-          find out/ipsw -maxdepth 3 -type f \( -iname '*kernelcache*' -o -iname '*trustcache*' -o -iname '*.im4p' -o -iname '*.dmg' \) -exec shasum -a 256 {} \;
+          find out/ipsw -maxdepth 3 -type f \( -iname '*kernelcache*' -o -iname '*trustcache*' -o -iname '*.im4p' -o -iname '*.dmg*' \) -exec shasum -a 256 {} \;
+      - name: root volume UUIDs (macOS, AEA)
+        working-directory: UniXNU
+        run: |
+          set -eo pipefail
+          IMG=$(ls out/ipsw/24A446/*.dmg.aea | grep -v -E 'Cryptex|SystemOS' | head -1)
+          echo "OS image: $IMG"
+          df -h /
+          KEY=$(ipsw fw aea --key "$IMG" | grep '^base64:' | head -1)
+          test -n "$KEY" || { echo "::error::no AEA key for $IMG"; exit 1; }
+          /usr/bin/aea decrypt -i "$IMG" -o /tmp/os.dmg -key-value "$KEY"
+          shasum -a 256 /tmp/os.dmg
+          hdiutil attach -readonly -nobrowse -noverify -noautoopen /tmp/os.dmg > /tmp/attach.txt 2>&1 || { cat /tmp/attach.txt; exit 1; }
+          diskutil apfs list > /tmp/apfs.txt
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import plistlib, subprocess
+          d = plistlib.loads(subprocess.check_output(['diskutil', 'apfs', 'list', '-plist']))
+          print('| container | volume | UUID | roles |')
+          print('| --- | --- | --- | --- |')
+          for c in d.get('Containers', []):
+              for v in c.get('Volumes', []):
+                  print(f"| {c.get('ContainerReference')} | {v.get('VolumeName')} | {v.get('VolumeUUID')} | {','.join(v.get('Roles', []))} |")
+          PY
+          cat /tmp/apfs.txt
+          hdiutil info || true
       - name: upload logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -49,5 +73,6 @@ jobs:
           path: |
             /tmp/fetch.log
             /tmp/ipsw.log
+            /tmp/apfs.txt
           if-no-files-found: ignore
           retention-days: 7
