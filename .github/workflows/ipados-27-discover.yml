@@ -32,7 +32,7 @@ jobs:
         run: brew install dtc llvm lld cmake mtools openssl@3 blacktop/tap/ipsw
       - name: fetch
         working-directory: UniXNU
-        run: ./unixnu fetch > /tmp/fetch.log 2>&1 || { tail -40 /tmp/fetch.log | sed 's/^/::error::/'; exit 1; }
+        run: ./unixnu fetch -D ../device > /tmp/fetch.log 2>&1 || { tail -40 /tmp/fetch.log | sed 's/^/::error::/'; exit 1; }
       - name: ipsw fetch
         working-directory: UniXNU
         run: ./unixnu ipsw fetch -D ../device > /tmp/ipsw.log 2>&1 || { tail -60 /tmp/ipsw.log | sed 's/^/::error::/'; exit 1; }
