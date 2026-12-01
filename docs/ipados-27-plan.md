@@ -78,3 +78,14 @@ it. The 17.7.11 value `7416ca4f…` stays in `board.toml` until then, and is kno
 now decrypts it on macOS (`/usr/bin/aea`), attaches it read-only, and prints every APFS volume's name, UUID and roles into
 the job summary. The value to use is the UUID of the volume the root mounts from; check it against the 17.7.11 layout
 (its UUID came from the `044-76040-038.dmg` volume).
+
+## Root volume UUID (discovery run 46621669129, success, 2026-12-01)
+
+- Decrypted `OS` image `043-68950-668.dmg.aea` with `/usr/bin/aea` on macOS; sha256 of the plain image `8a12cdad43f8f0d33dadcf01a800a560222baf40c05f71374c460ba57ba3a739`.
+- `diskutil apfs list`: the image's container lists its System volume (`disk8s1`, role System) with UUID `2F8E6EED-68D5-4261-B8A3-12571BAA2DD4`. This is the value set as `root_match_volume_uuid` in `board.toml`.
+- The 17.7.11 value `04769D26-…` came from the same role of the 17.7.11 OS image (`044-76040-038.dmg`), so the field means the same thing on both lines.
+- Caveat: the UUID the kernel matches at mount time is the one on the installed partition. The partition is written from this image by the install step, which is not run yet. If the root fails to match on the device, compare this UUID with the one actually on the partition first.
+
+## Still open
+
+- `trust_cache_sha256` (payload bundle hash) is still the 17.7.11 value `7416ca4f…`. It is produced by the payload build; it will be reported there and then replaced.
