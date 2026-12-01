@@ -42,3 +42,18 @@ Status: **planning only.** Nothing here has been built or booted. The iPadOS 17.
 4. **Download and disk.** The IPSW is 11.65 GB. Confirm disk space on the build host before fetching.
 5. **Build host.** UniXNU needs macOS. The machine is still open (see the macOS branch).
 6. **Verification.** Until a device is connected, only CI builds count; anything not run on the device is candidate.
+
+## Discovery results (run 46614869129, 2026-12-01, macos-26, on 68e6db7)
+
+| Item | Value | Status |
+| --- | --- | --- |
+| IPSW | iPad17,3 27.0.1 (24A446), fetched, 11.65 GB | fetched on the runner |
+| `KernelCache` (`kernelcache.decompressed`) | `38e6d9fa5f789b8228f4617ef4c6d2a3fd8ab564abdc9b62920f1db53fc1780a` | matches the UniXNU profile pin; now in `board.toml` |
+| `DeviceTree.j820ap.im4p` | `ffdbcd7481ed11069ee6cdb0f8322894c0ec7c49bdedae04b632752047015b90` | recorded, not pinned yet |
+| trust cache `043-68950-668.dmg.aea.trustcache` | `dc3642e0b44bcb3912126b19770cffcf07b9fb40f7196df32d54bb54acc0550a` | which role (static or cryptex) is not yet known |
+| trust cache `043-69086-713.dmg.aea.trustcache` | `34d6186ffd6278b66ac06c9b86961ba3dd195bd120ce2b8278c0f89d48eda7db` | which role is not yet known |
+| Root APFS volume UUID | not read | the `OS` component is not in the fetch list yet |
+
+Still open for `board.toml`: `trust_cache_sha256` (still the 17.7.11 value `7416ca4f…`) and `root_match_volume_uuid`
+(still the 17.7.11 value `04769D26…`). Next: read BuildManifest to map the two trust caches to their roles, add `OS` to
+the fetch list, and read the root volume UUID from it.
