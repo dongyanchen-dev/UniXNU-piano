@@ -4,12 +4,12 @@ schema_version = 2
 name = "piano"
 soc = "SM8750"
 soc_source = "sm8750"
-os_profile = "ipados-17.7.11-21H461"
+os_profile = "ipados-27.0.1-24A446"
 description = "Xiaomi Pad 8 Pro: first XNU boot from RAM (OnePlus 13T base)"
 kit = "piano"
 
 [ipsw]
-fetch = ["AppleLogo", "KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache", "OS", "Cryptex1,SystemOS"]
+fetch = ["KernelCache", "DeviceTree", "StaticTrustCache", "Cryptex1,SystemTrustCache"]
 
 [ipsw.sha256]
 "applelogo@2732~ipad.im4p" = "de55e7b7a4eff459118f8a4ec9af79b017cfdbfec4c5b079346e414c68ff1fba"

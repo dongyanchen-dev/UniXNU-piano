@@ -1,0 +1,50 @@
+name: ipados-27-discover
+# Discovery run for the iPadOS 27.0.1 (24A446) line: fetch the template IPSW that the
+# UniXNU profile names, and print the values board.toml still needs (kernelcache,
+# trust caches, disk space). It builds nothing and uploads only text logs.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  discover:
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          # The commit that has profiles/os/ipados-27.0.1-24A446.
+          ref: 95ad78129203442c3c14c02336303adbddf8d0a3
+          path: UniXNU
+          fetch-depth: 1
+      - name: runner disk
+        run: df -h / || df -h
+      - name: tools
+        run: brew install dtc llvm lld cmake mtools openssl@3 blacktop/tap/ipsw
+      - name: fetch
+        working-directory: UniXNU
+        run: ./unixnu fetch > /tmp/fetch.log 2>&1 || { tail -40 /tmp/fetch.log | sed 's/^/::error::/'; exit 1; }
+      - name: ipsw fetch
+        working-directory: UniXNU
+        run: ./unixnu ipsw fetch -D ../device > /tmp/ipsw.log 2>&1 || { tail -60 /tmp/ipsw.log | sed 's/^/::error::/'; exit 1; }
+      - name: values for board.toml
+        working-directory: UniXNU
+        run: |
+          find out/ipsw -maxdepth 3 -type f | head -50
+          find out/ipsw -maxdepth 3 -type f \( -iname '*kernelcache*' -o -iname '*trustcache*' -o -iname '*.im4p' -o -iname '*.dmg' \) -exec shasum -a 256 {} \;
+      - name: upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ipados-27-discover-logs
+          path: |
+            /tmp/fetch.log
+            /tmp/ipsw.log
+          if-no-files-found: ignore
+          retention-days: 7
