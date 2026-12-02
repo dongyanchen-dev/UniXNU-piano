@@ -1,6 +1,6 @@
 # iPadOS 27 bring-up plan (branch `ipados-27-bringup`)
 
-Status: **planning only.** Nothing here has been built or booted. The iPadOS 17.7.11 route stays on
+Status: **kernel/prelink/payload CI diagnostic in preparation.** IPSW/root/trust discovery is verified; no k27 hardware boot is claimed. The iPadOS 17.7.11 route stays on
 `fix/owner-root-lock-diagnostics`, and the macOS 27.3 route is on `macos-27.3-bringup`.
 
 ## Decision
@@ -69,15 +69,7 @@ From the 27.0.1 (24A446) BuildManifest, read by HTTP range requests from the CDN
 | `RestoreTrustCache` | `Firmware/043-69915-784.dmg.trustcache` | Restore only, not used by the runtime path. |
 | `OS` | `043-68950-668.dmg.aea` | AEA-encrypted. Decrypting needs macOS `/usr/bin/aea` and the key from `ipsw fw aea --key` (see `decrypt_aea` in UniXNU's `ipsw.py`). Now in the fetch list. |
 
-**`trust_cache_sha256` is not the IPSW file's hash.** The board comment in UniXNU's docs says "Accepted trust cache bundle
-hashes". The payload step checks the hash of the trust bundle it puts in the payload (`payload.py`, `allowed = spec.get(...)`),
-which is built by the build, not copied from the IPSW. So the 27.0.1 value can only come from a payload build that reports
-it. The 17.7.11 value `7416ca4f…` stays in `board.toml` until then, and is known to be wrong for 27.0.1.
-
-**Root volume UUID** (`root_match_volume_uuid`): not yet read. It needs the decrypted `OS` image, so the discovery workflow
-now decrypts it on macOS (`/usr/bin/aea`), attaches it read-only, and prints every APFS volume's name, UUID and roles into
-the job summary. The value to use is the UUID of the volume the root mounts from; check it against the 17.7.11 layout
-(its UUID came from the `044-76040-038.dmg` volume).
+**Trust bundle:** the bundle is built independently by `scripts/bundle-ipsw-trust.py`; it does not depend on a kernel or payload build. The previous claim that it could only be obtained after payload construction was incorrect. Its two version-2 modules are the unchanged IM4P payloads, Static first and SystemTrustCache second.
 
 ## Root volume UUID (discovery run 46621669129, success, 2026-12-01)
 
@@ -86,6 +78,19 @@ the job summary. The value to use is the UUID of the volume the root mounts from
 - The 17.7.11 value `04769D26-…` came from the same role of the 17.7.11 OS image (`044-76040-038.dmg`), so the field means the same thing on both lines.
 - Caveat: the UUID the kernel matches at mount time is the one on the installed partition. The partition is written from this image by the install step, which is not run yet. If the root fails to match on the device, compare this UUID with the one actually on the partition first.
 
+## Payload diagnostic build (2026-12-02)
+
+- UniXNU stays pinned to `95ad78129203442c3c14c02336303adbddf8d0a3`; the earlier table's `d830d23b` is superseded.
+- Original caches independently fetched through HTTP ranges and bundled with UniXNU's script: **88308 bytes**, **3547 + 130 entries**, SHA-256 **`dc655bcb2ddfaea214f9ec83659b3fc8d8b658bafac2b5a004fb4179a25c89bf`**. Now pinned in `board.toml`; CI repeats module and bundle verification.
+- `package-bare-metal.yml` dispatch `os=27` selects a separate macOS job, `piano27_payload_defconfig` and `out/piano/ipados-27.0.1-24A446/piano27_payload`. The legacy job no longer runs for this input.
+- Build order: sources/IPSW, trust bundle, source kernel and LTO RELEASE comparison kernel, fileset prelink, FAT16 payload. No `--skip-prelink`, owner-trust bypass or runtime source rewriting.
+- AMFI address, roots and fileset options follow the 27 profile; chip ID is `0x8142`. Entry-probe panic screen is disabled; it has not been qualified on this kernel.
+- This is explicitly a **kernel diagnostic**: no UFS/PMGR/display/HID adapter or Data seed yet. The local prelink policy keeps the official missing/stubbed ceilings unchanged; only the two display/HID adapter branch requirements are excluded from this variant. The full profile policy is required when those adapters are integrated.
+- No tablet writes, root installation or new boot image are performed by this job. The 17.7.11 mounted-root evidence does not establish a working 27 root.
+
 ## Still open
 
-- `trust_cache_sha256` (payload bundle hash) is still the 17.7.11 value `7416ca4f…`. It is produced by the payload build; it will be reported there and then replaced.
+- CI kernel/prelink/payload result and artifact hashes.
+- Port source-storage helpers and signed policies to piano; qualify its UFS handoff rather than assuming old Gear-0 failures are still the current stop. The 17 baseline already reached root mounting.
+- Integrate k27 display/HID/PMGR and restore the complete profile regression policy.
+- Package compatible firmware/boot image, then perform a RAM boot and capture device evidence.

@@ -12,6 +12,7 @@ permissions:
   contents: read
 jobs:
   package:
+    if: ${{ inputs.os != '27' }}
     runs-on: macos-26
     timeout-minutes: 300
     env:
@@ -349,3 +350,111 @@ jobs:
         with:
           name: piano-ipados-${{ inputs.os }}
           path: out/
+
+  ipados27:
+    if: ${{ inputs.os == '27' }}
+    runs-on: macos-26
+    timeout-minutes: 180
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      PYTHONUTF8: "1"
+      # Diagnostic seed only, matching the existing RAM-boot CI. A device
+      # installation must supply its own stable seed.
+      UNIXNU_UNIQUE_CHIP_ID: "0x0123456789abcdef"
+      PROFILE: ipados-27.0.1-24A446
+      OUTPUT: out/piano/ipados-27.0.1-24A446/piano27_payload
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: 95ad78129203442c3c14c02336303adbddf8d0a3
+          path: UniXNU
+          fetch-depth: 1
+      - name: runner and tools
+        run: |
+          df -h /
+          xcodebuild -version
+          brew install dtc llvm lld cmake ninja unifdef mtools
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          echo "$(brew --prefix lld)/bin" >> "$GITHUB_PATH"
+      - name: IPSW cache (24A446 only)
+        uses: actions/cache@v4
+        with:
+          path: UniXNU/out/ipsw/24A446
+          key: ipsw-24A446-payload-v1
+      - name: select k27 diagnostic configuration
+        working-directory: UniXNU
+        run: |
+          ./unixnu defconfig piano27_payload_defconfig -D ../device --os "$PROFILE"
+          ./unixnu status -D ../device --os "$PROFILE" --json > ../resolved-ipados27.json
+          git apply ../device/patches/unixnu-payload-fat16.patch
+      - name: fetch sources and IPSW payload inputs
+        working-directory: UniXNU
+        run: |
+          set -o pipefail
+          ./unixnu fetch -D ../device --os "$PROFILE" 2>&1 | tee ../fetch-ipados27.log
+          ./unixnu ipsw fetch KernelCache DeviceTree StaticTrustCache 'Cryptex1,SystemTrustCache' \
+            -D ../device --os "$PROFILE" 2>&1 | tee ../ipsw-ipados27.log
+      - name: build and verify original trust bundle
+        working-directory: UniXNU
+        run: |
+          mkdir -p out/trust
+          python3 scripts/bundle-ipsw-trust.py out/trust/24A446.bundle \
+            out/ipsw/24A446/043-68950-668.dmg.aea.trustcache \
+            out/ipsw/24A446/043-69086-713.dmg.aea.trustcache
+          python3 ../device/scripts/check-ipados27-trust.py \
+            --board ../device/board.toml --bundle out/trust/24A446.bundle
+          cat out/trust/24A446.bundle.json
+          shasum -a 256 out/trust/24A446.bundle
+      - name: k27 kernel and fileset prelink
+        working-directory: UniXNU
+        run: |
+          set -o pipefail
+          ./unixnu build kernel -D ../device --os "$PROFILE" -j '${{ inputs.jobs }}' \
+            2>&1 | tee ../kernel-ipados27.log
+      - name: payload
+        working-directory: UniXNU
+        run: |
+          set -o pipefail
+          ./unixnu build payload -D ../device --os "$PROFILE" \
+            --trust-cache out/trust/24A446.bundle 2>&1 | tee ../payload-ipados27.log
+          cat "$OUTPUT/payload/payload.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: collect diagnostic evidence
+        if: always()
+        run: |
+          mkdir -p ipados27-artifacts
+          python3 - <<'PY'
+          import os, pathlib, shutil
+          root = pathlib.Path('UniXNU') / os.environ['OUTPUT']
+          dest = pathlib.Path('ipados27-artifacts')
+          for name in ('kernel', 'payload', 'logs'):
+              if (root / name).is_dir():
+                  shutil.copytree(root / name, dest / name, dirs_exist_ok=True)
+          trust = pathlib.Path('UniXNU/out/trust')
+          if trust.is_dir():
+              shutil.copytree(trust, dest / 'trust', dirs_exist_ok=True)
+          for pattern in ('*-ipados27.log', 'resolved-ipados27.json'):
+              for path in pathlib.Path('.').glob(pattern):
+                  shutil.copy2(path, dest / path.name)
+          # Include nested compiler/reference logs; the CLI tail can hide the
+          # actual compiler error behind a bootstrap-link failure.
+          tree = root / 'tree'
+          for pattern in ('build/**/*.log', 'build/**/*.failed.json', 'build/xnu/fileset-reference/**/*.json'):
+              for path in tree.glob(pattern):
+                  if path.is_file() and path.stat().st_size < 64 * 1024 * 1024:
+                      target = dest / 'build-diagnostics' / path.relative_to(tree)
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      shutil.copy2(path, target)
+          PY
+          echo 'Kernel/prelink/payload diagnostic only; storage, PMGR, display/HID adapters and userland are pending.' >> "$GITHUB_STEP_SUMMARY"
+          df -h /
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: piano-ipados-27-payload-diagnostic
+          path: ipados27-artifacts/
+          if-no-files-found: error
+          retention-days: 7

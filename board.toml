@@ -46,15 +46,8 @@ tool = "kits/XnuPrelink/emit_prelink.py"
 kernel = "build/xnu/ios-obj/DEVELOPMENT_ARM64_BCM2837/mach.development.bcm2837.unstripped.noctf"
 kernelcache_sha256 = "38e6d9fa5f789b8228f4617ef4c6d2a3fd8ab564abdc9b62920f1db53fc1780a"
 slide = "-0x1000000"
-early_security_init = "com.apple.driver.AppleMobileFileIntegrity=0xfffffff005ab4ae0"
-roots = [
-  "com.apple.iokit.IOStorageFamily", "com.apple.filesystems.apfs",
-  "com.apple.driver.AppleMobileFileIntegrity", "com.apple.kext.CoreTrust",
-  "com.apple.security.sandbox", "com.apple.driver.ApplePMGR",
-  "com.apple.AppleFSCompression.AppleFSCompressionTypeZlib",
-  "com.apple.iokit.IOSurface", "com.apple.iokit.IOMobileGraphicsFamily",
-  "com.apple.iokit.IOHIDFamily", "com.apple.iokit.IOHIDEventDriver",
-]
+# Version-specific AMFI entry, component roots and fileset options come from
+# the selected OS profile.
 
 [payload]
 skip_setup_tool = "scripts/seed-data-skip-setup.py"
@@ -67,15 +60,15 @@ title = "Xiaomi Pad 8 Pro: XNU first boot"
 dram_size = "0x180000000"
 timeout = 600
 kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "kt_fixed_zones=240", "sheng-pmgr=2", "-no_corpses", "offline-legacy-gop=1", "pagani-platform-status=1", "native-ufs-root=1", "native-ufs-window-lba=55778816", "native-ufs-window-blocks=2290688", "disable-watchdogd=1", "log=1"]
-trust_cache_sha256 = ["7416ca4f8377146626bb284e2133c76bee6cb4e3ee0af5d648b186235a7323a7"]
+trust_cache_sha256 = ["dc655bcb2ddfaea214f9ec83659b3fc8d8b658bafac2b5a004fb4179a25c89bf"]
 
 [payload.adt]
 ipad_identity = true
 unique_chip_id = "required"
-chip_id = "0x8011"
+chip_id = "0x8142"
 packed_data_ramdisk = true
 owned_memory_size = "0x100000000"
-# APFS volume of 044-76040-038.dmg in the iPadOS 17.7.11 (21H461) IPSW.
+# System volume of 043-68950-668.dmg.aea in iPadOS 27.0.1 (24A446).
 root_match_volume_uuid = "2F8E6EED-68D5-4261-B8A3-12571BAA2DD4"
 
 [bootimg]
@@ -166,4 +159,35 @@ unixnu = "../UniXNU"
 
 [package.defconfig]
 "ipados-17.7.11-21H461" = "piano_defconfig"
+"ipados-27.0.1-24A446" = "piano27_payload_defconfig"
+
+# First k27 payload: a prelinked kernel diagnostic. The old 17 storage binders,
+# PMGR audit and device patches are not arm64e ports. Storage/display adapters
+# and signed root policies must be integrated before this can boot user space.
+[os_overrides."ipados-27.0.1-24A446".components]
+include = ["ArmCpu", "ArmDTPlatform", "DarwinBoot", "XnuPrelink"]
+
+[os_overrides."ipados-27.0.1-24A446".kernel]
+defconfig = "piano27_payload_defconfig"
+config_fragments = ["arch:configs/common.config", "os:configs/ipados.config"]
+patch_series = ["arch:patches/xnu/series", "os:patches/xnu/series"]
+archives = [
+  "build-corecrypto-14.py",
+  "build-corecrypto-14.py --namespace",
+  "build-libpthread-kernel.py",
+  "component:ArmDTPlatform",
+  "component:ArmCpu",
+  "build-fileset-release-reference.py --tree . --lto",
+]
+
+[os_overrides."ipados-27.0.1-24A446".kernel.prelink]
+early_security_init = "com.apple.driver.AppleMobileFileIntegrity=0xfffffe00092551ac"
+# Keep the OS's missing/stubbed ceilings; only display/HID adapter requirements
+# are omitted by the explicitly limited kernel-diagnostic policy.
+regression_policy = "scripts/policies/ipados-27.0.1-24A446/payload-diagnostic.json"
+
+[os_overrides."ipados-27.0.1-24A446".payload]
+title = "Piano iPadOS 27 kernel diagnostic (storage pending)"
+panic_screen = false
+kernel_args = ["-v", "serial=0", "debug=0x14e", "cpus=1", "-no_corpses", "log=1"]
 
